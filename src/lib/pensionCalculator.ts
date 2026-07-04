@@ -87,6 +87,8 @@ interface PensionDataPoint {
     withdrawalRate?: number;
     /** Lump sum cash taken at this age (at retirement). */
     lumpSumTaken?: number;
+    /** True if the pot was fully depleted during this year (spending had to be capped). */
+    potDepletedDuringYear?: boolean;
 }
 
 /**
@@ -207,7 +209,9 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
         }
 
         // 3) Cap spending at available pot value — can't withdraw more than the pot holds
+        const desiredSpending = spendingThisYear;
         spendingThisYear = Math.min(spendingThisYear, Math.max(0, currentPotValue));
+        const potDepletedDuringYear = spendingThisYear < desiredSpending;
         currentPotValue -= spendingThisYear;
 
         // 4) Add pension income at start of year if applicable
@@ -232,7 +236,7 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             currentPotValue = 0;
         }
 
-        data.push({age, potValue: currentPotValue, startOfYearPot, spendingThisYear, pensionIncomeThisYear, withdrawalRate: currentWR});
+        data.push({age, potValue: currentPotValue, startOfYearPot, spendingThisYear, pensionIncomeThisYear, withdrawalRate: currentWR, potDepletedDuringYear});
     }
 
     return data;

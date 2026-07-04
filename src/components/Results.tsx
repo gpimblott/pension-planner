@@ -174,7 +174,7 @@ export default function Results({
         const retirementPotPoint = pensionData.find(d => d.age === retirementAge);
         const retirementPot = retirementPotPoint?.potValue || 0;
         const lumpSum = retirementPotPoint?.lumpSumTaken || 0;
-        const fundsRunOutAge = pensionData.find(d => d.potValue === 0)?.age || lifeExpectancy;
+        const fundsRunOutAge = pensionData.find(d => (d as any).potDepletedDuringYear)?.age || lifeExpectancy;
         const yearsFundLasts = fundsRunOutAge - retirementAge;
         const surplus = fundsRunOutAge >= lifeExpectancy ? 'Surplus' : 'Shortfall';
 
