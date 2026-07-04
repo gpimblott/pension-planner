@@ -26,6 +26,7 @@ interface ResultsProps {
     lumpSumType?: 'percentage' | 'fixed';
     lumpSumPct?: number;
     lumpSumAmount?: number;
+    lifeExpectancy: number;
 }
 
 interface ChartData {
@@ -106,9 +107,10 @@ export default function Results({
                                     lumpSumType,
                                     lumpSumPct,
                                     lumpSumAmount,
+                                    lifeExpectancy,
                                 }: ResultsProps) {
     const [annualRetirementSpending, setAnnualRetirementSpending] = useState(40000);
-    const [postRetirementGrowth, setPostRetirementGrowth] = useState(5);
+    const [postRetirementGrowth, setPostRetirementGrowth] = useState(3.5);
     const [inflationRate, setInflationRate] = useState(2.5);
     const [showTable, setShowTable] = useState(false); // New state for toggling view
     const [gkEnabled, setGkEnabled] = useState(false); // Guyton–Klinger dynamic withdrawals toggle
@@ -130,7 +132,7 @@ export default function Results({
             currentAge,
             pensionPotValue: currentPot,
             retirementAge,
-            lifeExpectancy: 90,
+            lifeExpectancy,
             annualRetirementSpending,
             preRetirementGrowth: expectedReturn,
             postRetirementGrowth,
@@ -172,9 +174,9 @@ export default function Results({
         const retirementPotPoint = pensionData.find(d => d.age === retirementAge);
         const retirementPot = retirementPotPoint?.potValue || 0;
         const lumpSum = retirementPotPoint?.lumpSumTaken || 0;
-        const fundsRunOutAge = pensionData.find(d => d.potValue === 0)?.age || 90;
+        const fundsRunOutAge = pensionData.find(d => d.potValue === 0)?.age || lifeExpectancy;
         const yearsFundLasts = fundsRunOutAge - retirementAge;
-        const surplus = fundsRunOutAge >= 90 ? 'Surplus' : 'Shortfall';
+        const surplus = fundsRunOutAge >= lifeExpectancy ? 'Surplus' : 'Shortfall';
 
         return {
             projectedRetirementPotValue: retirementPot,
@@ -183,7 +185,7 @@ export default function Results({
             shortfallSurplus: surplus,
             lumpSumTaken: lumpSum,
         };
-    }, [pensionData, retirementAge]);
+    }, [pensionData, retirementAge, lifeExpectancy]);
 
     const handleSliderChange = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.ChangeEvent<HTMLInputElement>) => {
         setter(Number(e.target.value));
@@ -239,7 +241,7 @@ export default function Results({
                     </div>
                     <div className="p-3.5 bg-brand-bg border border-brand-border rounded-xl transition-all hover:border-emerald-500/20 shadow-sm">
                         <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider">Funds Run Out</p>
-                        <p className="text-base font-black text-emerald-400 mt-1">{ageFundsRunOut >= 90 ? 'Never (90+)' : `Age ${ageFundsRunOut}`}</p>
+                        <p className="text-base font-black text-emerald-400 mt-1">{ageFundsRunOut >= lifeExpectancy ? `Never (${lifeExpectancy}+)` : `Age ${ageFundsRunOut}`}</p>
                     </div>
                     <div className="p-3.5 bg-brand-bg border border-brand-border rounded-xl transition-all hover:border-purple-500/20 shadow-sm">
                         <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider">Duration</p>
@@ -394,7 +396,7 @@ export default function Results({
                             <div className="space-y-2 p-3 bg-brand-bg rounded-lg border border-brand-border shadow-sm">
                                 <div className="flex justify-between items-center text-2xs font-bold text-purple-400 uppercase tracking-wider">
                                     <span>Phase 3: Late Years</span>
-                                    <span>Ages {retirementAge + earlyRetirementDuration + midRetirementDuration + 1} - 90</span>
+                                    <span>Ages {retirementAge + earlyRetirementDuration + midRetirementDuration + 1} - {lifeExpectancy}</span>
                                 </div>
                                 <div className="space-y-1">
                                     <label htmlFor="lateSpendingSlider" className="block text-[11px] font-semibold text-slate-300">Spending: {lateRetirementSpending.toLocaleString('en-GB', { style: 'currency', currency: 'GBP', minimumFractionDigits: 0 })}/yr</label>

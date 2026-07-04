@@ -197,6 +197,8 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
                     // Prosperity: raise spending by adjustment percentage
                     currentAnnualSpending *= (1 + gkAdjust);
                 }
+                // Record the post-adjustment withdrawal rate
+                currentWR = currentAnnualSpending / startOfYearPot;
             } else if (startOfYearPot > 0) {
                 currentWR = currentAnnualSpending / startOfYearPot;
             }
@@ -204,7 +206,8 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             spendingThisYear = currentAnnualSpending;
         }
 
-        // 3) Subtract annual spending at start of year
+        // 3) Cap spending at available pot value — can't withdraw more than the pot holds
+        spendingThisYear = Math.min(spendingThisYear, Math.max(0, currentPotValue));
         currentPotValue -= spendingThisYear;
 
         // 4) Add pension income at start of year if applicable
@@ -229,13 +232,6 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             currentPotValue = 0;
         }
 
-        // If pot runs out, append zeros to life expectancy and stop
-        if (currentPotValue === 0) {
-            for (let futureAge = age + 1; futureAge <= input.lifeExpectancy; futureAge++) {
-                data.push({age: futureAge, potValue: 0});
-            }
-            break;
-        }
         data.push({age, potValue: currentPotValue, startOfYearPot, spendingThisYear, pensionIncomeThisYear, withdrawalRate: currentWR});
     }
 

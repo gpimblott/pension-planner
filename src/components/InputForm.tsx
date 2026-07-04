@@ -24,6 +24,10 @@ export default function InputForm() {
      */
     const [retirementAge, setRetirementAge] = useState(65);
     /**
+     * The user's estimated life expectancy.
+     */
+    const [lifeExpectancy, setLifeExpectancy] = useState(90);
+    /**
      * The user's current pension pot value.
      */
     const [currentPot, setCurrentPot] = useState(50000);
@@ -56,9 +60,10 @@ export default function InputForm() {
         if (savedData) {
             try {
                 const parsed = JSON.parse(savedData);
-                const { currentAge, retirementAge, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount } = parsed;
+                const { currentAge, retirementAge, lifeExpectancy: savedLifeExpectancy, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount } = parsed;
                 setCurrentAge(currentAge ?? 30);
                 setRetirementAge(retirementAge ?? 65);
+                setLifeExpectancy(savedLifeExpectancy ?? 90);
                 setCurrentPot(currentPot ?? 50000);
                 setMonthlyContribution(monthlyContribution ?? 500);
                 setEmployerContribution(employerContribution ?? 250);
@@ -85,6 +90,7 @@ export default function InputForm() {
         const dataToSave = {
             currentAge,
             retirementAge,
+            lifeExpectancy,
             currentPot,
             monthlyContribution,
             employerContribution,
@@ -96,7 +102,7 @@ export default function InputForm() {
             lumpSumAmount,
         };
         Cookies.set("pensionPlannerData", JSON.stringify(dataToSave), { expires: 365 });
-    }, [currentAge, retirementAge, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount]);
+    }, [currentAge, retirementAge, lifeExpectancy, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount]);
 
     /**
      * A higher-order function that returns a change event handler for a number input.
@@ -159,6 +165,7 @@ export default function InputForm() {
         Cookies.remove("pensionPlannerData");
         setCurrentAge(30);
         setRetirementAge(65);
+        setLifeExpectancy(90);
         setCurrentPot(50000);
         setMonthlyContribution(500);
         setEmployerContribution(250);
@@ -227,6 +234,23 @@ export default function InputForm() {
                                 max="100"
                             />
                             <p className="text-[11px] text-brand-muted">{retirementAge} years old</p>
+                        </div>
+
+                        {/* Life Expectancy */}
+                        <div className="space-y-1.5">
+                            <label htmlFor="lifeExpectancyInput" className="block text-xs font-bold text-brand-muted uppercase tracking-wider">
+                                Life Expectancy
+                            </label>
+                            <input
+                                id="lifeExpectancyInput"
+                                type="number"
+                                value={lifeExpectancy ?? ""}
+                                onChange={handleNumberInput(setLifeExpectancy)}
+                                className="w-full px-3 py-2 text-sm border border-brand-border bg-brand-bg rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary hover:border-brand-primary/20 transition-all font-medium text-slate-100"
+                                min="60"
+                                max="120"
+                            />
+                            <p className="text-[11px] text-brand-muted">{lifeExpectancy} years old</p>
                         </div>
 
                         {/* Current Pot */}
@@ -550,6 +574,7 @@ export default function InputForm() {
                     lumpSumType={lumpSumEnabled ? lumpSumType : undefined}
                     lumpSumPct={lumpSumPct}
                     lumpSumAmount={lumpSumAmount}
+                    lifeExpectancy={lifeExpectancy}
                 />
             </div>
         </div>

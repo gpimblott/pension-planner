@@ -39,7 +39,7 @@ describe('Guyton–Klinger guardrails', () => {
     // Age 67: WR is 90k / 728k = 12.36%. Upper guardrail is 9% * 1.2 = 10.8%.
     // Breach! Cut spending by 10% -> 81,000
     expect(Math.round(y2.spendingThisYear)).toBe(81_000);
-    expect(y2.withdrawalRate).toBeCloseTo(90000 / 728000, 5);
+    expect(y2.withdrawalRate).toBeCloseTo(81000 / 728000, 5);
   });
 
   it('raises spending by adjustmentPct when WR breaches lower guardrail', () => {
@@ -239,6 +239,207 @@ describe('Phased retirement spending profile', () => {
 
     const y11 = getAge(data, 76);
     expect(Math.round(y11.spendingThisYear)).toBe(15157);
+  });
+});
+
+describe('Pre-retirement contribution accumulation', () => {
+  it('accumulates contributions and growth correctly over multiple years', () => {
+    const input = baseInput({
+      currentAge: 60,
+      retirementAge: 65,
+      pensionPotValue: 100_000,
+      annualPreRetirementIncome: 10_000, // contribution per year (100% rate)
+      contributionRate: 100,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      annualRetirementSpending: 0,
+      lifeExpectancy: 66,
+    });
+    const data = calculatePension(input);
+    // 5 years × 10,000 = 50,000 in contributions, no growth
+    const retPoint = getAge(data, 65);
+    expect(retPoint.potValue).toBe(150_000);
+  });
+
+  it('applies compound growth to contributions each year', () => {
+    const input = baseInput({
+      currentAge: 60,
+      retirementAge: 62,
+      pensionPotValue: 100_000,
+      annualPreRetirementIncome: 0, // no contributions
+      contributionRate: 100,
+      preRetirementGrowth: 10, // 10% growth per year
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      annualRetirementSpending: 0,
+      lifeExpectancy: 63,
+    });
+    const data = calculatePension(input);
+    // Year 1: 100,000 * 1.1 = 110,000
+    // Year 2: 110,000 * 1.1 = 121,000
+    const retPoint = getAge(data, 62);
+    expect(retPoint.potValue).toBeCloseTo(121_000, 0);
+  });
+});
+
+describe('Pot depletion mid-retirement', () => {
+  it('continues to record pension income after pot runs out', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 50_000,
+      annualRetirementSpending: 60_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      pensions: [{ name: 'State Pension', amount: 10_000, startAge: 66, isInflationLinked: false }],
+      lifeExpectancy: 70,
+    });
+    const data = calculatePension(input);
+    // Pot runs out quickly, but state pension should still appear
+    const lastPoint = getAge(data, 70);
+    expect(lastPoint).toBeDefined();
+    // Verify pension income is recorded in at least one year after depletion
+    const postDepletionPoints = data.filter(d => d.age >= 67);
+    const hasPensionIncome = postDepletionPoints.some(d => (d as any).pensionIncomeThisYear > 0);
+    expect(hasPensionIncome).toBe(true);
+  });
+
+  it('fills data points for all years up to life expectancy', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 10_000,
+      annualRetirementSpending: 60_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      pensions: [],
+      lifeExpectancy: 70,
+    });
+    const data = calculatePension(input);
+    // Should have data points for ages 64 through 70
+    expect(data.length).toBe(7); // ages 64, 65, 66, 67, 68, 69, 70
+    expect(getAge(data, 70).potValue).toBe(0);
+  });
+});
+
+describe('Spending cap at pot balance', () => {
+  it('caps spending at available pot value so pot never goes negative', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 30_000,
+      annualRetirementSpending: 100_000, // way more than pot
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      pensions: [],
+      lifeExpectancy: 68,
+    });
+    const data = calculatePension(input);
+    // Spending should be capped — pot should never go below 0
+    data.forEach(d => {
+      expect(d.potValue).toBeGreaterThanOrEqual(0);
+    });
+    // First post-retirement year spending should be capped at pot value (30,000)
+    const y1 = getAge(data, 66);
+    expect(y1.spendingThisYear).toBeLessThanOrEqual(30_000);
+  });
+
+  it('still records spending even when pot is partially consumed', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 80_000,
+      annualRetirementSpending: 60_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      pensions: [],
+      lifeExpectancy: 68,
+    });
+    const data = calculatePension(input);
+    const y1 = getAge(data, 66);
+    expect(y1.spendingThisYear).toBe(60_000);
+    // After first year, pot is 20,000. Second year spending should be capped at 20,000.
+    const y2 = getAge(data, 67);
+    expect(y2.spendingThisYear).toBe(20_000);
+  });
+});
+
+describe('Lump sum exceeding pot value', () => {
+  it('caps percentage lump sum at available pot value', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 100_000,
+      preRetirementGrowth: 0,
+      lumpSumType: 'percentage',
+      lumpSumPct: 100, // 100% = try to take everything
+      annualRetirementSpending: 0,
+      lifeExpectancy: 66,
+    });
+    const data = calculatePension(input);
+    const retPoint = getAge(data, 65);
+    expect(retPoint.lumpSumTaken).toBe(100_000);
+    expect(retPoint.potValue).toBe(0);
+  });
+
+  it('caps fixed lump sum when amount exceeds pot', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 50_000,
+      preRetirementGrowth: 0,
+      lumpSumType: 'fixed',
+      lumpSumAmount: 200_000, // more than pot
+      annualRetirementSpending: 0,
+      lifeExpectancy: 66,
+    });
+    const data = calculatePension(input);
+    const retPoint = getAge(data, 65);
+    expect(retPoint.lumpSumTaken).toBe(50_000); // capped at pot value
+    expect(retPoint.potValue).toBe(0);
+  });
+});
+
+describe('Already retired (currentAge >= retirementAge)', () => {
+  it('handles currentAge equal to retirementAge', () => {
+    const input = baseInput({
+      currentAge: 65,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 30_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      pensions: [],
+      lifeExpectancy: 70,
+    });
+    const data = calculatePension(input);
+    // Should start at 65 with full pot, then draw down
+    expect(getAge(data, 65).potValue).toBe(500_000);
+    expect(getAge(data, 66).potValue).toBe(470_000); // 500k - 30k
+  });
+
+  it('applies lump sum when already at retirement age', () => {
+    const input = baseInput({
+      currentAge: 65,
+      retirementAge: 65,
+      pensionPotValue: 400_000,
+      lumpSumType: 'percentage',
+      lumpSumPct: 25,
+      annualRetirementSpending: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      lifeExpectancy: 67,
+    });
+    const data = calculatePension(input);
+    const retPoint = getAge(data, 65);
+    expect(retPoint.lumpSumTaken).toBe(100_000);
+    expect(retPoint.potValue).toBe(300_000);
   });
 });
 
