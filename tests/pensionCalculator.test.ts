@@ -443,3 +443,189 @@ describe('Already retired (currentAge >= retirementAge)', () => {
   });
 });
 
+describe('Cash Reserve', () => {
+  it('tracks starting balance and applies growth correctly', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 0,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 10_000,
+      cashReserveGrowthRate: 10, // 10% per year for easy math
+      lifeExpectancy: 68,
+    });
+    const data = calculatePension(input);
+    // Age 64 (initial): balance = 10,000
+    expect((getAge(data, 64) as any).cashReserveBalance).toBe(10_000);
+    // Age 65 (pre-ret year): 10,000 * 1.10 = 11,000
+    expect((getAge(data, 65) as any).cashReserveBalance).toBeCloseTo(11_000, 0);
+    // Age 66 (post-ret year): 11,000 * 1.10 = 12,100
+    expect((getAge(data, 66) as any).cashReserveBalance).toBeCloseTo(12_100, 0);
+    // Age 67: 12,100 * 1.10 = 13,310
+    expect((getAge(data, 67) as any).cashReserveBalance).toBeCloseTo(13_310, 0);
+  });
+
+  it('flows lump sum into cash reserve at retirement', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 1_000_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      annualRetirementSpending: 0,
+      lumpSumType: 'percentage',
+      lumpSumPct: 25, // 250k lump sum
+      cashReserveStartBalance: 0,
+      cashReserveGrowthRate: 0,
+      lifeExpectancy: 67,
+    });
+    const data = calculatePension(input);
+    const retPoint = getAge(data, 65);
+    expect(retPoint.lumpSumTaken).toBe(250_000);
+    expect(retPoint.potValue).toBe(750_000);
+    // Lump sum should flow into the cash reserve
+    expect((retPoint as any).cashReserveBalance).toBe(250_000);
+  });
+
+  it('applies deposits at the correct age and increases reserve', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 0,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 0,
+      cashReserveGrowthRate: 0,
+      cashReserveEvents: [
+        { description: 'Inheritance', amount: 50_000, age: 67, type: 'deposit' },
+      ],
+      lifeExpectancy: 69,
+    });
+    const data = calculatePension(input);
+    // Before deposit age: balance should be 0
+    expect((getAge(data, 66) as any).cashReserveBalance).toBe(0);
+    // At deposit age: balance should be 50,000
+    expect((getAge(data, 67) as any).cashReserveBalance).toBe(50_000);
+    expect((getAge(data, 67) as any).cashReserveChangeThisYear).toBe(50_000);
+    // After deposit: balance persists
+    expect((getAge(data, 68) as any).cashReserveBalance).toBe(50_000);
+  });
+
+  it('applies expenditures at the correct age, capped at reserve balance', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 0,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 20_000,
+      cashReserveGrowthRate: 0,
+      cashReserveEvents: [
+        { description: 'New car', amount: 15_000, age: 66, type: 'expenditure' },
+        { description: 'World cruise', amount: 100_000, age: 67, type: 'expenditure' }, // exceeds balance
+      ],
+      lifeExpectancy: 69,
+    });
+    const data = calculatePension(input);
+    // Age 66: 20,000 - 15,000 = 5,000
+    expect((getAge(data, 66) as any).cashReserveBalance).toBe(5_000);
+    expect((getAge(data, 66) as any).cashReserveChangeThisYear).toBe(-15_000);
+    // Age 67: attempt 100,000 but only 5,000 available — capped
+    expect((getAge(data, 67) as any).cashReserveBalance).toBe(0);
+    expect((getAge(data, 67) as any).cashReserveChangeThisYear).toBe(-5_000);
+  });
+
+  it('supplements pension pot drawdown from cash reserve', () => {
+    // With supplement, part of spending comes from cash reserve instead of pot
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 50_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 100_000,
+      cashReserveGrowthRate: 0,
+      cashReserveSupplementYears: 5,
+      lifeExpectancy: 72,
+    });
+    const data = calculatePension(input);
+    const y1 = getAge(data, 66);
+    // Supplement = reserve / supplementYearsRemaining = 100,000 / 5 = 20,000
+    // This reduces pot drawdown: pot pays 30,000, reserve pays 20,000
+    expect((y1 as any).cashReserveSupplementThisYear).toBeCloseTo(20_000, 0);
+    // Total spending should still be 50,000
+    expect(Math.round(y1.spendingThisYear)).toBe(50_000);
+    // Cash reserve balance decreases by supplement
+    expect((y1 as any).cashReserveBalance).toBeCloseTo(80_000, 0);
+  });
+
+  it('does not supplement when cashReserveSupplementYears is 0', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 50_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 100_000,
+      cashReserveGrowthRate: 0,
+      cashReserveSupplementYears: 0,
+      lifeExpectancy: 68,
+    });
+    const data = calculatePension(input);
+    // No supplement should occur on any year
+    const postRetirement = data.filter(d => d.age > 65);
+    postRetirement.forEach(d => {
+      expect((d as any).cashReserveSupplementThisYear || 0).toBe(0);
+    });
+    // Cash reserve should stay intact
+    expect((getAge(data, 68) as any).cashReserveBalance).toBe(100_000);
+  });
+
+  it('exhausts supplement over the specified number of years', () => {
+    const input = baseInput({
+      currentAge: 64,
+      retirementAge: 65,
+      pensionPotValue: 500_000,
+      annualRetirementSpending: 50_000,
+      preRetirementGrowth: 0,
+      postRetirementGrowth: 0,
+      inflationRate: 0,
+      cashReserveStartBalance: 30_000,
+      cashReserveGrowthRate: 0,
+      cashReserveSupplementYears: 3,
+      lifeExpectancy: 72,
+    });
+    const data = calculatePension(input);
+    // Year 1 (age 66): supplement = 30,000 / 3 = 10,000. Reserve left: 20,000
+    const y1 = getAge(data, 66);
+    expect((y1 as any).cashReserveSupplementThisYear).toBeCloseTo(10_000, 0);
+    expect((y1 as any).cashReserveBalance).toBeCloseTo(20_000, 0);
+
+    // Year 2 (age 67): supplement = 20,000 / 2 = 10,000. Reserve left: 10,000
+    const y2 = getAge(data, 67);
+    expect((y2 as any).cashReserveSupplementThisYear).toBeCloseTo(10_000, 0);
+    expect((y2 as any).cashReserveBalance).toBeCloseTo(10_000, 0);
+
+    // Year 3 (age 68): supplement = 10,000 / 1 = 10,000. Reserve left: 0
+    const y3 = getAge(data, 68);
+    expect((y3 as any).cashReserveSupplementThisYear).toBeCloseTo(10_000, 0);
+    expect((y3 as any).cashReserveBalance).toBeCloseTo(0, 0);
+
+    // Year 4 (age 69): no more supplement
+    const y4 = getAge(data, 69);
+    expect((y4 as any).cashReserveSupplementThisYear || 0).toBe(0);
+  });
+});
+

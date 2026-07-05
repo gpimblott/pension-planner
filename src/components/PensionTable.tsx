@@ -11,6 +11,7 @@ interface ChartData {
     pensionIncome: number;
     spendingThisYear?: number;
     withdrawalRate?: number;
+    cashReserveBalance?: number;
 }
 
 interface PensionTableProps {
@@ -29,6 +30,7 @@ export default function PensionTable({ data }: PensionTableProps) {
                         <th className="py-3 px-4 font-bold">Total Contributions (£)</th>
                         <th className="py-3 px-4 font-bold">Cumulative Withdrawals (£)</th>
                         <th className="py-3 px-4 font-bold">Cumulative Pension Income (£)</th>
+                        <th className="py-3 px-4 font-bold">Cash Reserve (£)</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-brand-border text-brand-muted">
@@ -43,6 +45,7 @@ export default function PensionTable({ data }: PensionTableProps) {
                                 <td className="py-2.5 px-4 text-slate-300">{fmt(row.contributions)}</td>
                                 <td className="py-2.5 px-4 text-rose-400 font-medium">{fmt(row.withdrawals)}</td>
                                 <td className="py-2.5 px-4 text-purple-400 font-medium">{fmt(row.pensionIncome)}</td>
+                                <td className="py-2.5 px-4 text-amber-400 font-medium">{fmt(row.cashReserveBalance)}</td>
                             </tr>
                         );
                     })}

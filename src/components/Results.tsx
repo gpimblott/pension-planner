@@ -7,6 +7,7 @@ import { useState, useMemo } from "react";
 import PensionChart from "./PensionChart";
 import PensionTable from "./PensionTable"; // Import the new component
 import { calculatePension } from "@/lib/pensionCalculator";
+import type { CashReserveEvent } from "@/lib/pensionCalculator";
 
 interface Pension {
     name: string;
@@ -27,6 +28,10 @@ interface ResultsProps {
     lumpSumPct?: number;
     lumpSumAmount?: number;
     lifeExpectancy: number;
+    cashReserveStartBalance?: number;
+    cashReserveGrowthRate?: number;
+    cashReserveEvents?: CashReserveEvent[];
+    cashReserveSupplementYears?: number;
 }
 
 interface ChartData {
@@ -38,6 +43,7 @@ interface ChartData {
     pensionIncome: number;
     spendingThisYear?: number;
     withdrawalRate?: number; // spending / start-of-year pot
+    cashReserveBalance?: number;
 }
 
 function transformPensionDataForChart(
@@ -92,6 +98,7 @@ function transformPensionDataForChart(
             pensionIncome: cumulativePensionIncome,
             spendingThisYear: point.spendingThisYear,
             withdrawalRate: point.withdrawalRate,
+            cashReserveBalance: point.cashReserveBalance ?? 0,
         };
     });
 }
@@ -108,6 +115,10 @@ export default function Results({
                                     lumpSumPct,
                                     lumpSumAmount,
                                     lifeExpectancy,
+                                    cashReserveStartBalance,
+                                    cashReserveGrowthRate,
+                                    cashReserveEvents,
+                                    cashReserveSupplementYears,
                                 }: ResultsProps) {
     const [annualRetirementSpending, setAnnualRetirementSpending] = useState(40000);
     const [postRetirementGrowth, setPostRetirementGrowth] = useState(3.5);
@@ -155,8 +166,12 @@ export default function Results({
             midRetirementSpending,
             midRetirementDuration,
             lateRetirementSpending,
+            cashReserveStartBalance,
+            cashReserveGrowthRate,
+            cashReserveEvents,
+            cashReserveSupplementYears,
         });
-    }, [currentAge, retirementAge, currentPot, monthlyContribution, employerContribution, expectedReturn, annualRetirementSpending, postRetirementGrowth, inflationRate, pensions, gkEnabled, gkBandWidthPct, gkAdjustmentPct, gkSkipInflationOnLoss, lumpSumType, lumpSumPct, lumpSumAmount, spendingProfileType, earlyRetirementSpending, earlyRetirementDuration, midRetirementSpending, midRetirementDuration, lateRetirementSpending]);
+    }, [currentAge, retirementAge, currentPot, monthlyContribution, employerContribution, expectedReturn, annualRetirementSpending, postRetirementGrowth, inflationRate, pensions, gkEnabled, gkBandWidthPct, gkAdjustmentPct, gkSkipInflationOnLoss, lumpSumType, lumpSumPct, lumpSumAmount, spendingProfileType, earlyRetirementSpending, earlyRetirementDuration, midRetirementSpending, midRetirementDuration, lateRetirementSpending, cashReserveStartBalance, cashReserveGrowthRate, cashReserveEvents, cashReserveSupplementYears]);
 
     const chartData = useMemo(() =>
             transformPensionDataForChart(
@@ -170,10 +185,11 @@ export default function Results({
         [pensionData, currentAge, retirementAge, currentPot, monthlyContribution, employerContribution]
     );
 
-    const { projectedRetirementPotValue, ageFundsRunOut, totalYearsFundLasts, shortfallSurplus, lumpSumTaken } = useMemo(() => {
+    const { projectedRetirementPotValue, ageFundsRunOut, totalYearsFundLasts, shortfallSurplus, lumpSumTaken, cashReserveAtRetirement } = useMemo(() => {
         const retirementPotPoint = pensionData.find(d => d.age === retirementAge);
         const retirementPot = retirementPotPoint?.potValue || 0;
         const lumpSum = retirementPotPoint?.lumpSumTaken || 0;
+        const cashReserve = (retirementPotPoint as any)?.cashReserveBalance || 0;
         const fundsRunOutAge = pensionData.find(d => (d as any).potDepletedDuringYear)?.age || lifeExpectancy;
         const yearsFundLasts = fundsRunOutAge - retirementAge;
         const surplus = fundsRunOutAge >= lifeExpectancy ? 'Surplus' : 'Shortfall';
@@ -184,6 +200,7 @@ export default function Results({
             totalYearsFundLasts: yearsFundLasts,
             shortfallSurplus: surplus,
             lumpSumTaken: lumpSum,
+            cashReserveAtRetirement: cashReserve,
         };
     }, [pensionData, retirementAge, lifeExpectancy]);
 
@@ -220,7 +237,7 @@ export default function Results({
 
             <div className="space-y-6">
                 {/* Metrics Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     <div className="p-3.5 bg-brand-bg border border-brand-border rounded-xl transition-all hover:border-brand-primary/20 shadow-sm">
                         <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider">Retirement Pot</p>
                         <p className="text-base font-black text-brand-primary mt-1">{projectedRetirementPotValue?.toLocaleString('en-GB', {
@@ -254,6 +271,15 @@ export default function Results({
                     }`}>
                         <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider">Outcome</p>
                         <p className="text-base font-black mt-1">{shortfallSurplus}</p>
+                    </div>
+                    <div className="p-3.5 bg-brand-bg border border-brand-border rounded-xl transition-all hover:border-amber-500/20 shadow-sm">
+                        <p className="text-[10px] font-bold text-brand-muted uppercase tracking-wider">Cash Reserve</p>
+                        <p className="text-base font-black text-amber-400 mt-1">{cashReserveAtRetirement?.toLocaleString('en-GB', {
+                            style: 'currency',
+                            currency: 'GBP',
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 0
+                        })}</p>
                     </div>
                 </div>
 
@@ -582,7 +608,7 @@ export default function Results({
 }
 
 function downloadCsv(data: ChartData[], filename: string) {
-    const headers = ["Age", "Remaining Pot Value (£)", "Cumulative Contributions (£)", "Growth Accumulation (£)", "Cumulative Withdrawals (£)", "Cumulative Pension Income (£)"];
+    const headers = ["Age", "Remaining Pot Value (£)", "Cumulative Contributions (£)", "Growth Accumulation (£)", "Cumulative Withdrawals (£)", "Cumulative Pension Income (£)", "Cash Reserve (£)"];
     const rows = data.map(row => [
         row.year,
         row.value.toFixed(0),
@@ -590,6 +616,7 @@ function downloadCsv(data: ChartData[], filename: string) {
         row.growth.toFixed(0),
         row.withdrawals.toFixed(0),
         row.pensionIncome.toFixed(0),
+        (row.cashReserveBalance ?? 0).toFixed(0),
     ]);
 
     const csvContent = [

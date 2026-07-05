@@ -55,6 +55,13 @@ export default function InputForm() {
     const [lumpSumPct, setLumpSumPct] = useState(25);
     const [lumpSumAmount, setLumpSumAmount] = useState(25000);
 
+    // Cash Reserve state
+    const [cashReserveStartBalance, setCashReserveStartBalance] = useState(0);
+    const [cashReserveGrowthRate, setCashReserveGrowthRate] = useState(2);
+    const [cashReserveEvents, setCashReserveEvents] = useState<Array<{description: string; amount: number; age: number; type: 'deposit' | 'expenditure'}>>([
+    ]);
+    const [cashReserveSupplementYears, setCashReserveSupplementYears] = useState(0);
+
     useEffect(() => {
         const savedData = Cookies.get("pensionPlannerData");
         if (savedData) {
@@ -72,6 +79,14 @@ export default function InputForm() {
                 setLumpSumType(lumpSumType ?? 'percentage');
                 setLumpSumPct(lumpSumPct ?? 25);
                 setLumpSumAmount(lumpSumAmount ?? 25000);
+
+                // Cash reserve
+                setCashReserveStartBalance(parsed.cashReserveStartBalance ?? 0);
+                setCashReserveGrowthRate(parsed.cashReserveGrowthRate ?? 2);
+                if (Array.isArray(parsed.cashReserveEvents)) {
+                    setCashReserveEvents(parsed.cashReserveEvents);
+                }
+                setCashReserveSupplementYears(parsed.cashReserveSupplementYears ?? 0);
                 
                 // Ensure loaded pensions have isInflationLinked field, defaulting to true
                 if (Array.isArray(pensions)) {
@@ -100,9 +115,13 @@ export default function InputForm() {
             lumpSumType,
             lumpSumPct,
             lumpSumAmount,
+            cashReserveStartBalance,
+            cashReserveGrowthRate,
+            cashReserveEvents,
+            cashReserveSupplementYears,
         };
         Cookies.set("pensionPlannerData", JSON.stringify(dataToSave), { expires: 365 });
-    }, [currentAge, retirementAge, lifeExpectancy, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount]);
+    }, [currentAge, retirementAge, lifeExpectancy, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount, cashReserveStartBalance, cashReserveGrowthRate, cashReserveEvents, cashReserveSupplementYears]);
 
     /**
      * A higher-order function that returns a change event handler for a number input.
@@ -175,6 +194,10 @@ export default function InputForm() {
         setLumpSumType('percentage');
         setLumpSumPct(25);
         setLumpSumAmount(25000);
+        setCashReserveStartBalance(0);
+        setCashReserveGrowthRate(2);
+        setCashReserveEvents([]);
+        setCashReserveSupplementYears(0);
     };
 
     return (
@@ -558,6 +581,202 @@ export default function InputForm() {
                             )}
                         </div>
                     </div>
+
+                    {/* Cash Reserve / Savings Section */}
+                    <div className="pt-4 border-t border-brand-border space-y-3">
+                        <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5">
+                            <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                            </svg>
+                            Cash Reserve / Savings
+                        </h3>
+                        <p className="text-[11px] text-brand-muted leading-relaxed">
+                            Track a separate cash pot alongside your pension. The lump sum (if enabled) flows into this reserve at retirement. You can add planned deposits and one-off expenditures.
+                        </p>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {/* Starting Balance */}
+                            <div className="space-y-1.5">
+                                <label htmlFor="cashReserveStartInput" className="block text-xs font-bold text-brand-muted uppercase tracking-wider">
+                                    Starting Balance
+                                </label>
+                                <div className="relative">
+                                    <span className="absolute left-3 top-2.5 text-brand-muted text-xs font-semibold">£</span>
+                                    <input
+                                        id="cashReserveStartInput"
+                                        type="number"
+                                        value={cashReserveStartBalance ?? ""}
+                                        onChange={handleNumberInput(setCashReserveStartBalance)}
+                                        className="w-full pl-7 pr-3 py-2 text-sm border border-brand-border bg-brand-bg rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary hover:border-brand-primary/20 transition-all font-medium text-slate-100"
+                                        min="0"
+                                        step="1000"
+                                    />
+                                </div>
+                                <p className="text-[11px] text-brand-muted">Existing savings (excl. lump sum)</p>
+                            </div>
+
+                            {/* Cash Growth Rate */}
+                            <div className="space-y-1.5">
+                                <label htmlFor="cashGrowthInput" className="block text-xs font-bold text-brand-muted uppercase tracking-wider">
+                                    Cash Growth Rate
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        id="cashGrowthInput"
+                                        type="number"
+                                        value={cashReserveGrowthRate ?? ""}
+                                        onChange={handleNumberInput(setCashReserveGrowthRate)}
+                                        className="w-full pr-7 pl-3 py-2 text-sm border border-brand-border bg-brand-bg rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary hover:border-brand-primary/20 transition-all font-medium text-slate-100"
+                                        min="0"
+                                        max="10"
+                                        step="0.1"
+                                    />
+                                    <span className="absolute right-3 top-2.5 text-brand-muted text-xs font-semibold">%</span>
+                                </div>
+                                <p className="text-[11px] text-brand-muted">{cashReserveGrowthRate}% p.a.</p>
+                            </div>
+                        </div>
+
+                        {/* Supplement Drawdown */}
+                        <div className="space-y-1.5">
+                            <label htmlFor="cashSupplementSlider" className="block text-xs font-bold text-brand-muted uppercase tracking-wider">
+                                Supplement Drawdown: {cashReserveSupplementYears === 0 ? 'Off' : `${cashReserveSupplementYears} years`}
+                            </label>
+                            <input
+                                id="cashSupplementSlider"
+                                type="range"
+                                min="0"
+                                max="30"
+                                step="1"
+                                value={cashReserveSupplementYears}
+                                onChange={(e) => setCashReserveSupplementYears(Number(e.target.value))}
+                                className="w-full h-1.5 bg-brand-bg border border-brand-border rounded-lg appearance-none cursor-pointer accent-amber-400"
+                            />
+                            <p className="text-[11px] text-brand-muted">
+                                {cashReserveSupplementYears === 0
+                                    ? 'Cash reserve will not supplement pension drawdown.'
+                                    : `Spread reserve over ${cashReserveSupplementYears} years to reduce pension pot withdrawals.`}
+                            </p>
+                        </div>
+
+                        {/* Planned Events */}
+                        <div className="space-y-2">
+                            <div className="flex justify-between items-center">
+                                <span className="text-xs font-bold text-slate-100">Planned Deposits & Expenditures</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setCashReserveEvents([...cashReserveEvents, {description: '', amount: 0, age: retirementAge + 1, type: 'expenditure'}])}
+                                    className="text-xs text-amber-400 hover:opacity-85 font-bold transition-all flex items-center gap-1 hover:underline"
+                                >
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path>
+                                    </svg>
+                                    Add Event
+                                </button>
+                            </div>
+
+                            {cashReserveEvents.length > 0 ? (
+                                <div className="space-y-2">
+                                    {/* Header */}
+                                    <div className="grid grid-cols-[1.5fr_0.8fr_0.6fr_0.8fr_auto] gap-2 px-1 text-[10px] font-bold text-brand-muted uppercase tracking-wider hidden sm:grid">
+                                        <div>Description</div>
+                                        <div>Amount</div>
+                                        <div>Age</div>
+                                        <div>Type</div>
+                                        <div></div>
+                                    </div>
+
+                                    {cashReserveEvents.map((event, index) => (
+                                        <div key={index} className="grid grid-cols-1 sm:grid-cols-[1.5fr_0.8fr_0.6fr_0.8fr_auto] gap-2 items-center p-3 sm:p-0 bg-brand-bg sm:bg-transparent rounded-lg border border-brand-border sm:border-0">
+                                            <div className="space-y-1 sm:space-y-0">
+                                                <span className="text-[10px] font-bold text-brand-muted block sm:hidden">Description</span>
+                                                <input
+                                                    type="text"
+                                                    value={event.description}
+                                                    onChange={(e) => {
+                                                        const newEvents = [...cashReserveEvents];
+                                                        newEvents[index] = {...newEvents[index], description: e.target.value};
+                                                        setCashReserveEvents(newEvents);
+                                                    }}
+                                                    className="w-full px-2.5 py-1.5 text-xs border border-brand-border rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary bg-brand-bg text-slate-100"
+                                                    placeholder="e.g. Kitchen renovation"
+                                                />
+                                            </div>
+                                            <div className="space-y-1 sm:space-y-0">
+                                                <span className="text-[10px] font-bold text-brand-muted block sm:hidden">Amount (£)</span>
+                                                <div className="relative">
+                                                    <span className="absolute left-2.5 top-1.5 text-brand-muted text-xs font-semibold">£</span>
+                                                    <input
+                                                        type="number"
+                                                        value={event.amount ?? ""}
+                                                        onChange={(e) => {
+                                                            const newEvents = [...cashReserveEvents];
+                                                            const val = Number(e.target.value);
+                                                            newEvents[index] = {...newEvents[index], amount: isNaN(val) ? 0 : val};
+                                                            setCashReserveEvents(newEvents);
+                                                        }}
+                                                        className="w-full pl-5 pr-2 py-1.5 text-xs border border-brand-border rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary bg-brand-bg text-slate-100"
+                                                        min="0"
+                                                        step="1000"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="space-y-1 sm:space-y-0">
+                                                <span className="text-[10px] font-bold text-brand-muted block sm:hidden">Age</span>
+                                                <input
+                                                    type="number"
+                                                    value={event.age ?? ""}
+                                                    onChange={(e) => {
+                                                        const newEvents = [...cashReserveEvents];
+                                                        const val = Number(e.target.value);
+                                                        newEvents[index] = {...newEvents[index], age: isNaN(val) ? 0 : val};
+                                                        setCashReserveEvents(newEvents);
+                                                    }}
+                                                    className="w-full px-2.5 py-1.5 text-xs border border-brand-border rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary bg-brand-bg text-slate-100"
+                                                    min="18" max="120"
+                                                />
+                                            </div>
+                                            <div className="space-y-1 sm:space-y-0">
+                                                <span className="text-[10px] font-bold text-brand-muted block sm:hidden">Type</span>
+                                                <select
+                                                    value={event.type}
+                                                    onChange={(e) => {
+                                                        const newEvents = [...cashReserveEvents];
+                                                        newEvents[index] = {...newEvents[index], type: e.target.value as 'deposit' | 'expenditure'};
+                                                        setCashReserveEvents(newEvents);
+                                                    }}
+                                                    className="w-full px-2 py-1.5 text-xs border border-brand-border rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary bg-brand-bg text-slate-100"
+                                                >
+                                                    <option value="expenditure">Spend</option>
+                                                    <option value="deposit">Deposit</option>
+                                                </select>
+                                            </div>
+                                            <div className="flex justify-end pt-2 sm:pt-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const newEvents = [...cashReserveEvents];
+                                                        newEvents.splice(index, 1);
+                                                        setCashReserveEvents(newEvents);
+                                                    }}
+                                                    className="text-brand-muted hover:text-brand-accent p-1 transition-colors"
+                                                    title="Remove Event"
+                                                >
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="text-center py-3 bg-brand-bg border border-dashed border-brand-border rounded-lg text-xs text-brand-muted">
+                                    No planned events. Click "Add Event" to plan deposits or one-off expenditures.
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </form>
             </div>
 
@@ -575,6 +794,10 @@ export default function InputForm() {
                     lumpSumPct={lumpSumPct}
                     lumpSumAmount={lumpSumAmount}
                     lifeExpectancy={lifeExpectancy}
+                    cashReserveStartBalance={cashReserveStartBalance}
+                    cashReserveGrowthRate={cashReserveGrowthRate}
+                    cashReserveEvents={cashReserveEvents}
+                    cashReserveSupplementYears={cashReserveSupplementYears}
                 />
             </div>
         </div>

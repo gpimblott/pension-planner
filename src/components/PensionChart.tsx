@@ -24,6 +24,8 @@ interface ChartData {
     spendingThisYear?: number;
     /** The withdrawal rate for this year. */
     withdrawalRate?: number;
+    /** The cash reserve balance at this point. */
+    cashReserveBalance?: number;
 }
 
 /**
@@ -75,6 +77,12 @@ function CustomTooltip({ active, payload, label }: any) {
                             <span className="text-right text-slate-200 font-medium">{formatPct(point.withdrawalRate)}</span>
                         </>
                     )}
+                    {point.cashReserveBalance !== undefined && point.cashReserveBalance > 0 && (
+                        <>
+                            <span className="text-amber-400 font-medium">Cash Reserve:</span>
+                            <span className="text-right text-slate-200 font-medium">{formatCurrency(point.cashReserveBalance)}</span>
+                        </>
+                    )}
                 </div>
             </div>
         );
@@ -91,6 +99,10 @@ export default function PensionChart({ data }: PensionChartProps) {
                         <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor="#00F0FF" stopOpacity={0.4}/>
                             <stop offset="95%" stopColor="#00F0FF" stopOpacity={0.0}/>
+                        </linearGradient>
+                        <linearGradient id="colorCashReserve" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0}/>
                         </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1F2433" vertical={false} />
@@ -156,6 +168,17 @@ export default function PensionChart({ data }: PensionChartProps) {
                         fillOpacity={1}
                         fill="url(#colorValue)"
                         name="Projected Pot"
+                        dot={false}
+                    />
+                    <Area
+                        type="monotone"
+                        dataKey="cashReserveBalance"
+                        stroke="#f59e0b"
+                        strokeWidth={2}
+                        strokeDasharray="6 3"
+                        fillOpacity={1}
+                        fill="url(#colorCashReserve)"
+                        name="Cash Reserve"
                         dot={false}
                     />
                 </ComposedChart>

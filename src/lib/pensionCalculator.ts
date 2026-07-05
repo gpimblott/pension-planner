@@ -13,6 +13,20 @@ interface Pension {
 }
 
 /**
+ * Represents a planned cash reserve event (deposit or expenditure).
+ */
+export interface CashReserveEvent {
+    /** Description of the event, e.g. "Kitchen renovation". */
+    description: string;
+    /** The amount (positive value). */
+    amount: number;
+    /** The age at which this event occurs. */
+    age: number;
+    /** Whether this is a deposit into or expenditure from the reserve. */
+    type: 'deposit' | 'expenditure';
+}
+
+/**
  * Represents the input for the pension calculation.
  */
 interface PensionInput {
@@ -67,6 +81,14 @@ interface PensionInput {
         /** Skip inflation increases after a loss year. Default true. */
         skipInflationOnLoss?: boolean;
     };
+    /** Starting balance of the cash reserve (existing savings). */
+    cashReserveStartBalance?: number;
+    /** Annual growth rate for the cash reserve (percentage). */
+    cashReserveGrowthRate?: number;
+    /** Planned deposits and expenditures for the cash reserve. */
+    cashReserveEvents?: CashReserveEvent[];
+    /** Number of years over which to spread remaining cash reserve to supplement drawdown. 0 = don't supplement. */
+    cashReserveSupplementYears?: number;
 }
 
 /**
@@ -89,6 +111,12 @@ interface PensionDataPoint {
     lumpSumTaken?: number;
     /** True if the pot was fully depleted during this year (spending had to be capped). */
     potDepletedDuringYear?: boolean;
+    /** End-of-year cash reserve balance. */
+    cashReserveBalance?: number;
+    /** Net cash reserve change this year (deposits minus expenditures, excluding supplement). */
+    cashReserveChangeThisYear?: number;
+    /** Amount taken from cash reserve to supplement drawdown this year. */
+    cashReserveSupplementThisYear?: number;
 }
 
 /**
@@ -98,10 +126,36 @@ interface PensionDataPoint {
  * @returns An array of data points representing the pension projection over time.
  */
 export function calculatePension(input: PensionInput): PensionDataPoint[] {
-    const data: PensionDataPoint[] = [{age: input.currentAge, potValue: input.pensionPotValue}];
     let currentPotValue = input.pensionPotValue;
     // Inflate constant annual retirement spending pre-retirement (from currentAge to retirementAge)
     let currentAnnualSpending = input.annualRetirementSpending * Math.pow(1 + input.inflationRate / 100, input.retirementAge - input.currentAge);
+
+    // Cash reserve setup
+    let cashReserve = input.cashReserveStartBalance ?? 0;
+    const cashGrowthRate = (input.cashReserveGrowthRate ?? 2) / 100;
+    const cashEvents = input.cashReserveEvents ?? [];
+    const supplementYears = input.cashReserveSupplementYears ?? 0;
+
+    // Helper: process cash reserve events for a given age
+    function processCashEvents(age: number): number {
+        let netChange = 0;
+        cashEvents.forEach(event => {
+            if (event.age === age) {
+                if (event.type === 'deposit') {
+                    cashReserve += event.amount;
+                    netChange += event.amount;
+                } else {
+                    const withdrawal = Math.min(event.amount, cashReserve);
+                    cashReserve -= withdrawal;
+                    netChange -= withdrawal;
+                }
+            }
+        });
+        return netChange;
+    }
+
+    // Process events at current age (before any projection)
+    const initialCashChange = processCashEvents(input.currentAge);
 
     // Check if user starts already retired (currentAge === retirementAge)
     let lumpSumTaken = 0;
@@ -113,8 +167,17 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
         }
         lumpSumTaken = Math.min(lumpSumTaken, currentPotValue);
         currentPotValue -= lumpSumTaken;
-        data[0] = { age: input.currentAge, potValue: currentPotValue, lumpSumTaken };
+        // Lump sum flows into cash reserve
+        cashReserve += lumpSumTaken;
     }
+
+    const data: PensionDataPoint[] = [{
+        age: input.currentAge,
+        potValue: currentPotValue,
+        ...(lumpSumTaken > 0 ? { lumpSumTaken } : {}),
+        cashReserveBalance: cashReserve,
+        cashReserveChangeThisYear: initialCashChange + lumpSumTaken,
+    }];
 
     // Pre-retirement phase (contributions then growth at end of year)
     for (let age = input.currentAge + 1; age <= input.retirementAge; age++) {
@@ -124,6 +187,10 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
         // Apply pre-retirement growth
         currentPotValue *= (1 + input.preRetirementGrowth / 100);
 
+        // Cash reserve: apply growth and process events
+        cashReserve *= (1 + cashGrowthRate);
+        const cashChange = processCashEvents(age);
+
         if (age === input.retirementAge) {
             if (input.lumpSumType === 'percentage' && input.lumpSumPct !== undefined) {
                 lumpSumTaken = currentPotValue * (input.lumpSumPct / 100);
@@ -132,9 +199,11 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             }
             lumpSumTaken = Math.min(lumpSumTaken, currentPotValue);
             currentPotValue -= lumpSumTaken;
-            data.push({age, potValue: currentPotValue, lumpSumTaken});
+            // Lump sum flows into cash reserve
+            cashReserve += lumpSumTaken;
+            data.push({age, potValue: currentPotValue, lumpSumTaken, cashReserveBalance: cashReserve, cashReserveChangeThisYear: cashChange + lumpSumTaken});
         } else {
-            data.push({age, potValue: currentPotValue});
+            data.push({age, potValue: currentPotValue, cashReserveBalance: cashReserve, cashReserveChangeThisYear: cashChange});
         }
     }
 
@@ -152,6 +221,9 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
 
     // Post-retirement (burn-down) phase — start taking withdrawals from age (retirementAge + 1)
     let previousNominalReturn = input.postRetirementGrowth / 100; // use configured rate as nominal return
+
+    // Track how many supplement years remain
+    let supplementYearsRemaining = supplementYears;
 
     for (let age = input.retirementAge + 1; age <= input.lifeExpectancy; age++) {
         const startOfYearPot = currentPotValue;
@@ -208,6 +280,21 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             spendingThisYear = currentAnnualSpending;
         }
 
+        // Cash reserve: apply growth and process events for this year
+        cashReserve *= (1 + cashGrowthRate);
+        const cashChange = processCashEvents(age);
+
+        // Cash reserve supplement: reduce pot drawdown by spreading reserve over remaining years
+        let cashSupplementThisYear = 0;
+        if (supplementYearsRemaining > 0 && cashReserve > 0) {
+            cashSupplementThisYear = Math.min(cashReserve, spendingThisYear / supplementYearsRemaining > 0 ? cashReserve / supplementYearsRemaining : 0);
+            // Don't supplement more than the actual spending
+            cashSupplementThisYear = Math.min(cashSupplementThisYear, spendingThisYear);
+            cashReserve -= cashSupplementThisYear;
+            spendingThisYear -= cashSupplementThisYear;
+            supplementYearsRemaining--;
+        }
+
         // 3) Cap spending at available pot value — can't withdraw more than the pot holds
         const desiredSpending = spendingThisYear;
         spendingThisYear = Math.min(spendingThisYear, Math.max(0, currentPotValue));
@@ -236,7 +323,17 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
             currentPotValue = 0;
         }
 
-        data.push({age, potValue: currentPotValue, startOfYearPot, spendingThisYear, pensionIncomeThisYear, withdrawalRate: currentWR, potDepletedDuringYear});
+        // Total spending from all sources this year (pot + cash reserve supplement)
+        const totalSpendingThisYear = spendingThisYear + cashSupplementThisYear;
+
+        data.push({
+            age, potValue: currentPotValue, startOfYearPot,
+            spendingThisYear: totalSpendingThisYear,
+            pensionIncomeThisYear, withdrawalRate: currentWR, potDepletedDuringYear,
+            cashReserveBalance: cashReserve,
+            cashReserveChangeThisYear: cashChange,
+            cashReserveSupplementThisYear: cashSupplementThisYear,
+        });
     }
 
     return data;
