@@ -479,7 +479,7 @@ describe('Cash Reserve', () => {
       annualRetirementSpending: 0,
       lumpSumType: 'percentage',
       lumpSumPct: 25, // 250k lump sum
-      cashReserveStartBalance: 0,
+      cashReserveStartBalance: 10_000,
       cashReserveGrowthRate: 0,
       lifeExpectancy: 67,
     });
@@ -487,8 +487,8 @@ describe('Cash Reserve', () => {
     const retPoint = getAge(data, 65);
     expect(retPoint.lumpSumTaken).toBe(250_000);
     expect(retPoint.potValue).toBe(750_000);
-    // Lump sum should flow into the cash reserve
-    expect((retPoint as any).cashReserveBalance).toBe(250_000);
+    // Lump sum + starting balance should flow into the cash reserve
+    expect((retPoint as any).cashReserveBalance).toBe(260_000);
   });
 
   it('applies deposits at the correct age and increases reserve', () => {

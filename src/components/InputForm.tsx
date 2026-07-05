@@ -68,25 +68,29 @@ export default function InputForm() {
             try {
                 const parsed = JSON.parse(savedData);
                 const { currentAge, retirementAge, lifeExpectancy: savedLifeExpectancy, currentPot, monthlyContribution, employerContribution, expectedReturn, pensions, lumpSumEnabled, lumpSumType, lumpSumPct, lumpSumAmount } = parsed;
-                setCurrentAge(currentAge ?? 30);
-                setRetirementAge(retirementAge ?? 65);
-                setLifeExpectancy(savedLifeExpectancy ?? 90);
-                setCurrentPot(currentPot ?? 50000);
-                setMonthlyContribution(monthlyContribution ?? 500);
-                setEmployerContribution(employerContribution ?? 250);
-                setExpectedReturn(expectedReturn ?? 5);
+                setCurrentAge(Number(currentAge ?? 30));
+                setRetirementAge(Number(retirementAge ?? 65));
+                setLifeExpectancy(Number(savedLifeExpectancy ?? 90));
+                setCurrentPot(Number(currentPot ?? 50000));
+                setMonthlyContribution(Number(monthlyContribution ?? 500));
+                setEmployerContribution(Number(employerContribution ?? 250));
+                setExpectedReturn(Number(expectedReturn ?? 5));
                 setLumpSumEnabled(lumpSumEnabled ?? false);
                 setLumpSumType(lumpSumType ?? 'percentage');
-                setLumpSumPct(lumpSumPct ?? 25);
-                setLumpSumAmount(lumpSumAmount ?? 25000);
+                setLumpSumPct(Number(lumpSumPct ?? 25));
+                setLumpSumAmount(Number(lumpSumAmount ?? 25000));
 
                 // Cash reserve
-                setCashReserveStartBalance(parsed.cashReserveStartBalance ?? 0);
-                setCashReserveGrowthRate(parsed.cashReserveGrowthRate ?? 2);
+                setCashReserveStartBalance(Number(parsed.cashReserveStartBalance ?? 0));
+                setCashReserveGrowthRate(Number(parsed.cashReserveGrowthRate ?? 2));
                 if (Array.isArray(parsed.cashReserveEvents)) {
-                    setCashReserveEvents(parsed.cashReserveEvents);
+                    setCashReserveEvents(parsed.cashReserveEvents.map((ev: any) => ({
+                        ...ev,
+                        amount: Number(ev.amount ?? 0),
+                        age: Number(ev.age ?? 0),
+                    })));
                 }
-                setCashReserveSupplementYears(parsed.cashReserveSupplementYears ?? 0);
+                setCashReserveSupplementYears(Number(parsed.cashReserveSupplementYears ?? 0));
                 
                 // Ensure loaded pensions have isInflationLinked field, defaulting to true
                 if (Array.isArray(pensions)) {
