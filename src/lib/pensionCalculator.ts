@@ -148,6 +148,10 @@ export function calculatePension(input: PensionInput): PensionDataPoint[] {
                     const withdrawal = Math.min(event.amount, cashReserve);
                     cashReserve -= withdrawal;
                     netChange -= withdrawal;
+                    const shortfall = event.amount - withdrawal;
+                    if (shortfall > 0) {
+                        currentPotValue -= shortfall;
+                    }
                 }
             }
         });
